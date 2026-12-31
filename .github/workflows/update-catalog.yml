@@ -1,0 +1,66 @@
+name: Update community catalog
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: update-community-catalog
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Scan topic repositories and regenerate catalog
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/update-catalog.mjs --write
+      - name: Validate regenerated catalog
+        run: node scripts/check-catalog.mjs
+      - name: Summarize catalog state
+        if: always()
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const catalog = JSON.parse(fs.readFileSync("landrive-catalog.json", "utf8"));
+            const kill = JSON.parse(fs.readFileSync("kill-list.json", "utf8"));
+            const status = JSON.parse(fs.readFileSync("status.json", "utf8"));
+            const repos = Object.values(status.repos || {});
+            const rejected = repos.filter(r => r.state === "rejected").length;
+            const delisted = repos.filter(r => r.state === "delisted").length;
+            const lines = [
+              "### Community Catalog Refresh",
+              `- Indexed plugins: **${(catalog.plugins || []).length}**`,
+              `- Kill-listed plugins: **${(kill.plugins || []).length}**`,
+              `- Tracked repos: **${repos.length}** (rejected: ${rejected}, delisted: ${delisted})`
+            ];
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+            console.log(lines.join("\n"));
+          '
+      - name: Commit changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "landrive-catalog[bot]"
+          git config user.email "41898282+landrive-catalog[bot]@users.noreply.github.com"
+          git add landrive-catalog.json identities.json releases.lock.json status.json directory.json
+          if git diff --cached --quiet; then
+            echo "Catalog is already current."
+          else
+            git commit -m "chore(catalog): refresh community plugins"
+            AUTH_HEADER="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
+            echo "::add-mask::${AUTH_HEADER}"
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_HEADER}" \
+            git push "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          fi

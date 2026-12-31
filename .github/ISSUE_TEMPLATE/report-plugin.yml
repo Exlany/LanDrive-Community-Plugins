@@ -1,0 +1,38 @@
+name: Report a plugin
+description: Report a community catalog plugin for harmful, broken, or misleading behavior.
+title: 'Report: '
+labels: [report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security vulnerability or active malicious behavior?** Do not disclose it publicly here. Report it privately via [GitHub Security Advisories](https://github.com/Exlany/LanDrive-Community-Plugins/security/advisories/new).
+  - type: input
+    id: plugin-id
+    attributes:
+      label: Plugin
+      description: Plugin ID or its GitHub repository (owner/repo).
+    validations:
+      required: true
+  - type: dropdown
+    id: reason
+    attributes:
+      label: Issue category
+      options:
+        - Malicious or harmful behavior
+        - Impersonation of another author, brand, or LanDrive
+        - Trademark or copyright infringement
+        - License issue
+        - Explicit or abusive content
+        - False or misleading paid/locked functionality
+        - Broken or misleading documentation/behavior
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Describe what you observed and how to reproduce it (use synthetic data only; remove credentials and personal data).
+    validations:
+      required: true
